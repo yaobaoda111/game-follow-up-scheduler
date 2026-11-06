@@ -14,15 +14,15 @@ Expected output:
 
 ## The request path
 
-The executable turns `6` hours into a UTC cron expression, then calls `infrai.cron.create(cron_expr, task)`. Infrai keeps the schedule and hits the game backend URL at the selected minute. A single `INFRAI_API_KEY` is enough for this plain REST call; there is no runtime SDK to install.
+This executable takes `6` hours, converts that into a UTC cron expression, and then calls `infrai.cron.create(cron_expr, task)`. Infrai stores the schedule and calls back to your game backend URL at the chosen minute. For this kind of plain REST request, one `INFRAI_API_KEY` is all you need, and there’s no runtime SDK involved.
 
-The client in `src/infrai.ts` is deliberately small. Every request has an explicit method and Bearer authorization. It reads the `{ ok, data, error, metadata }` envelope, surfaces API errors, retries HTTP 429 with backoff, and attaches a deterministic idempotency key so retrying the write does not register a duplicate job.
+The client in `src/infrai.ts` is intentionally small because I wanted something easy to ship and easy to inspect. Each request sets the method explicitly and sends Bearer auth. It parses the `{ ok, data, error, metadata }` envelope, exposes API errors, retries HTTP 429 with backoff, and adds a deterministic idempotency key so a retry won’t create the same job twice.
 
 ## CLI contract
 
-The first argument is a positive number of hours. The second is the public backend endpoint that handles the follow-up action, such as granting a timed reward or refreshing a match reminder.
+The first argument is a positive hour count. The second is the public backend endpoint that will receive the follow-up action, like granting a timed reward or sending a match reminder refresh.
 
-The one operational gotcha is time: the command derives the cron fields in UTC. Log the returned `job_id`; it is the stable handle for the scheduled action.
+The main thing to watch is time handling: the command builds the cron fields in UTC. Keep the returned `job_id` in your logs since that’s the stable identifier for the scheduled action.
 
 Run the focused date conversion test with:
 
@@ -36,12 +36,17 @@ MIT
 
 ## Production notes: Game Follow Up Scheduler
 
-The snippet above stays copy-paste simple. Before you ship, a few **required** steps: The details below apply to Game Follow Up Scheduler.
+The snippet above is meant to stay copy-paste simple. Before I’d ship it, there are a few **required** steps. The notes below are specific to Game Follow Up Scheduler.
 
 **Account & key**
 
-**Game Follow Up Scheduler:** Sign in once at the [Infrai console](https://infrai.cc) for a key; the same key and wallet span every capability, from any language over HTTP. Top-ups, autorecharge and usage live in the docs: https://docs.infrai.cc.
+**Game Follow Up Scheduler:** Sign in once at the [Infrai console](https://infrai.cc) to get a key; Infrai gives you one key and one bill across every capability, from any language over HTTP. Top-ups, autorecharge, and usage details are here: https://docs.infrai.cc.
 
 **Game Follow Up Scheduler: Scheduled / background work**
-- **Game Follow Up Scheduler:** Server-side jobs keep running and **consuming credit** — monitor `GET /v1/account/usage` and set an auto-recharge threshold.
-- **Game Follow Up Scheduler:** Make handlers idempotent and use the queue's ack/retry so a redelivery doesn't double-process.
+- **Game Follow Up Scheduler:** Server-side jobs continue running and **consuming credit**, so keep an eye on `GET /v1/account/usage` and set an auto-recharge threshold.
+- **Game Follow Up Scheduler:** Make your handlers idempotent and rely on the queue's ack/retry behavior so a redelivery doesn’t process the same follow-up twice.
+
+## FAQ
+
+**Do I need anything besides `INFRAI_API_KEY`?**  
+No — `npx tsx` and the key. `src/infrai.ts` sends `cron.create` as a normal HTTPS request, so there’s no SDK to install or maintain. For a delayed game follow-up flow, that’s the whole dependency story.
